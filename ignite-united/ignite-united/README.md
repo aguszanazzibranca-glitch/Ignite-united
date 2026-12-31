@@ -18,3 +18,6 @@ Some mobile or school networks block direct calls. Get TURN server details from 
 - Message text and files are end-to-end encrypted. The server can still see usernames, group names, members, times, reactions and profile pictures.
 - Set env var `INVITE_CODE` so only people you give it to can sign up.
 - If you ran the first version, delete its `data.json`: old accounts do not work with this one.
+
+## Nametags
+Set env var `OWNER` to your username. Only that account can give nametags (in Settings).

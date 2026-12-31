@@ -33,13 +33,18 @@ dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);border
 <input id="invite" placeholder="Invite code (new accounts, if you have one)"><small>Messages are end-to-end encrypted. If you forget your password, they cannot be recovered.</small>
 <button class="go" value="login">Log in</button><button value="register">Create account</button></form>
 <div id="app" hidden>
-<aside><div class="row"><label id="myav" title="Change profile picture" style="cursor:pointer"></label><h2 class="grow" id="myname"></h2><button id="out">Log out</button></div>
+<aside><div class="row"><label id="myav" title="Change profile picture" style="cursor:pointer"></label><h2 class="grow" id="myname"></h2><button id="gear">Settings</button></div>
 <input id="pic" type="file" accept="image/*" hidden><input id="find" placeholder="Search"><button class="go" id="newgroup">New group</button><button id="newchat">New chat</button><div id="list"></div></aside>
 <main><header class="row"><button id="back">Back</button><div class="grow"><h2 id="title">Pick a chat</h2><small id="sub">Choose a person or make a group.</small></div>
-<span id="tools" hidden><button id="voice">Voice call</button> <button id="video">Video call</button> <button id="verify">Safety code</button> <button id="block">Block</button> <button id="add">Add</button> <button id="rename">Rename</button> <button id="leave">Leave</button></span></header>
+<span id="tools" hidden><button id="voice">Voice call</button> <button id="video">Video call</button> <button id="verify">Safety code</button> <button id="block">Block</button> <button id="members">Members</button> <button id="add">Add</button> <button id="rename">Rename</button> <button id="leave">Leave</button></span></header>
 <div id="msgs"></div><form id="send" hidden><label><input id="file" type="file" hidden><span title="Attach a file">📎</span></label><input id="text" class="grow" placeholder="Message" autocomplete="off"><button class="go">Send</button></form></main></div>
 <dialog id="dlg"><form method="dialog" class="row"><input id="gname" placeholder="Group name" class="grow"><input id="people" placeholder="Usernames, separated by commas" style="width:100%"><button value="ok" class="go">Create group</button><button value="no">Cancel</button></form></dialog>
-<div id="call" hidden><div id="videos"></div><div class="row"><button id="mic">Mute</button><button id="cam">Camera off</button><button id="share">Share screen</button><button class="go" id="end" style="color:#fff">End call</button></div></div>
+<dialog id="set"><h2>Settings</h2><p><input id="dname" placeholder="Display name" maxlength="30"> <button id="savename">Save name</button></p><p><button id="newpic">Change profile picture</button></p>
+<div id="ownerbox"><p>Give a nametag (leave the tag empty to remove it)</p><input id="tuser" placeholder="Username"> <input id="ttag" placeholder="Nametag" maxlength="20"> <button id="givetag">Save nametag</button></div>
+<p><button id="out">Log out</button> <button id="shut">Close</button></p></dialog>
+<dialog id="mem"><h2>Members</h2><div id="memlist"></div><p><button id="memshut">Close</button></p></dialog>
+<div id="ring" hidden style="position:fixed;top:10px;left:10px;right:10px;z-index:9;background:var(--card);border:2px solid var(--flame);border-radius:12px;padding:12px" class="row"><span class="grow" id="ringtext"></span><button class="go" id="joinv">Join with video</button><button id="joina">Join voice only</button><button id="nojoin">Dismiss</button></div>
+<div id="call" hidden><div id="status">Waiting for others</div><button id="sound" hidden>Tap to turn on sound</button><div id="videos"></div><div class="row"><button id="mic">Mute</button><button id="cam">Camera off</button><button id="share">Share screen</button><button class="go" id="end" style="color:#fff">End call</button></div></div>
 <script src="/socket.io/socket.io.js"></script>
 <script>
 const $=id=>document.getElementById(id),socket=io();
@@ -49,7 +54,8 @@ const store={get:()=>{try{return localStorage.token}catch{}},set:v=>{try{v?local
 const req=(ev,d)=>new Promise(res=>socket.emit(ev,d,r=>{if(r.error)alert(r.error);res(r)}));
 const av=name=>{const u=S.users.find(u=>u.name===name);return u&&u.avatar?el('img',{className:'av',src:u.avatar,alt:name}):el('span',{className:'av',textContent:(name||'?')[0].toUpperCase()})};
 const chat=()=>S.chats.find(c=>c.id===cur);
-const label=c=>c.group?c.name||c.members.join(', '):c.members.find(n=>n!==S.me);
+const nm=n=>{const u=S.users.find(u=>u.name===n);return(u?.display||n)+(u?.tag?' ['+u.tag+']':'')};
+const label=c=>c.group?c.name||c.members.map(nm).join(', '):c.members.find(n=>n!==S.me);
 
 const enc=new TextEncoder(),dec=new TextDecoder(),b64=b=>{let s='';new Uint8Array(b).forEach(x=>s+=String.fromCharCode(x));return btoa(s)},un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const gcm=(iv,aad)=>({name:'AES-GCM',iv,additionalData:enc.encode(aad)});
@@ -100,20 +106,20 @@ function trust(u){const k='pin:'+myName+':'+u.name,v=u.pub.x+u.pub.y;let old;try
   try{localStorage[k]=v}catch{}pubs[u.name]=u.pub}
 socket.on('state',inOrder(async s=>{if(!priv)return;pubs={};keys={};s.users.forEach(trust);S=s;
   for(const c of s.chats)await Promise.all(c.msgs.map(m=>read(c.id,m)));
-  $('auth').hidden=true;$('app').hidden=false;$('myname').textContent=s.me;$('myav').replaceChildren(av(s.me));render()}));
+  $('auth').hidden=true;$('app').hidden=false;$('myname').textContent=nm(s.me);$('myav').replaceChildren(av(s.me));render()}));
 
 function render(){
   const q=$('find').value.toLowerCase(),list=$('list');list.replaceChildren();
-  const row=(name,title,sub,on,click)=>title.toLowerCase().includes(q)&&list.append(el('div',{className:'item'+(on?' on':''),onclick:click,tabIndex:0,onkeydown:e=>e.key==='Enter'&&click()},av(name),el('div',{className:'grow'},el('div',{textContent:title}),el('small',{textContent:sub}))));
+  const row=(name,title,sub,on,click)=>title.toLowerCase().includes(q)&&list.append(el('div',{className:'item'+(on?' on':''),onclick:click,tabIndex:0,onkeydown:e=>e.key==='Enter'&&click()},av(name),el('div',{className:'grow'},el('div',{textContent:title.includes(',')||!S.users.some(u=>u.name===name)?title:nm(name)}),el('small',{textContent:sub}))));
   S.chats.filter(c=>c.group).forEach(c=>row(label(c),label(c),c.members.length+' members',c.id===cur,()=>open(c.id)));
-  S.chats.filter(c=>!c.group).forEach(c=>{const u=S.users.find(u=>u.name===label(c));row(u.name,u.name,u.online?'Online':'Offline',c.id===cur,()=>open(c.id))});
+  S.chats.filter(c=>!c.group).forEach(c=>{const u=S.users.find(u=>u.name===label(c));row(u.name,nm(u.name),'@'+u.name+(u.online?', online':', offline'),c.id===cur,()=>open(c.id))});
   show();
 }
 function open(id){cur=id;$('app').classList.add('open');render()}
 function show(){
   const c=chat();$('send').hidden=$('tools').hidden=!c;$('msgs').replaceChildren();
-  $('title').textContent=c?label(c):'Pick a chat';$('sub').textContent=c?c.members.join(', '):'Choose a person or make a group.';
-  if(!c)return;['add','rename','leave'].forEach(i=>$(i).hidden=!c.group);$('block').hidden=c.group;$('block').textContent=S.blocked.includes(label(c))?'Unblock':'Block';c.msgs.filter(m=>!S.blocked.includes(m.from)).forEach(draw);
+  $('title').textContent=c?(c.group?label(c):nm(label(c))):'Pick a chat';$('sub').textContent=c?c.members.map(nm).join(', '):'Choose a person or make a group.';
+  if(!c)return;['add','rename','leave'].forEach(i=>$(i).hidden=!c.group);$('members').hidden=!c.group;if(c.group)$('add').hidden=$('rename').hidden=!c.admins.includes(S.me);$('block').hidden=c.group;$('block').textContent=S.blocked.includes(label(c))?'Unblock':'Block';c.msgs.filter(m=>!S.blocked.includes(m.from)).forEach(draw);
 }
 function draw(m){
   const b=el('div',{className:'b',textContent:m.deleted?'Message deleted':m.text});
@@ -121,7 +127,7 @@ function draw(m){
   const change=(type,value)=>req('change',{chat:cur,id:m.id,type,value}),acts=el('div');
   if(!m.deleted){['👍','❤️','😂','🔥'].forEach(x=>{const n=(m.reacts[x]||[]).length;acts.append(el('button',{textContent:x+(n||''),onclick:()=>change('react',x)}))});
     if(m.from===S.me&&!m.locked)acts.append(el('button',{textContent:'Edit',onclick:()=>{const t=prompt('Edit message',m.text);t&&lock(chat(),{text:t,file:m.file}).then(box=>change('edit',box))}}),el('button',{textContent:'Delete',onclick:()=>change('delete')}))}
-  const node=el('div',{id:'m'+m.id,className:'m'+(m.from===S.me?' me':'')},el('small',{textContent:m.from+', '+new Date(m.at).toLocaleString([],{dateStyle:'short',timeStyle:'short'})+(m.edited?' (edited)':'')}),b,acts);
+  const node=el('div',{id:'m'+m.id,className:'m'+(m.from===S.me?' me':'')},el('small',{textContent:nm(m.from)+' @'+m.from+', '+new Date(m.at).toLocaleString([],{dateStyle:'short',timeStyle:'short'})+(m.edited?' (edited)':'')}),b,acts);
   const old=$('m'+m.id);if(old)old.replaceWith(node);else{$('msgs').append(node);$('msgs').scrollTop=1e9}
 }
 socket.on('msg',inOrder(async({chat:id,m})=>{const c=S.chats.find(c=>c.id===id);if(!c)return;c.msgs.push(await read(id,m));if(id===cur&&!S.blocked.includes(m.from))draw(m);
@@ -133,7 +139,15 @@ const readFile=f=>new Promise(res=>{const r=new FileReader();r.onload=()=>res(r.
 $('send').onsubmit=e=>{e.preventDefault();const t=$('text').value.trim(),c=chat();if(t){$('text').value='';lock(c,{text:t.slice(0,4000)}).then(box=>req('msg',{chat:c.id,box}))}window.Notification?.permission==='default'&&Notification.requestPermission()};
 $('text').oninput=()=>{if(Date.now()-typed>1000){typed=Date.now();socket.emit('typing',{chat:cur})}};
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>1e6)return alert('Files must be under 1 MB');const c=chat();req('msg',{chat:c.id,box:await lock(c,{file:{name:f.name,data:await readFile(f)}})})};
-$('myav').onclick=()=>$('pic').click();
+$('myav').onclick=$('newpic').onclick=()=>$('pic').click();
+$('gear').onclick=()=>{$('dname').value=S.users.find(u=>u.name===S.me)?.display||'';$('ownerbox').hidden=!S.owner;$('set').showModal()};
+$('shut').onclick=()=>$('set').close();$('memshut').onclick=()=>$('mem').close();
+$('savename').onclick=async()=>{await req('name',{value:$('dname').value});$('set').close()};
+$('givetag').onclick=async()=>{const r=await req('tag',{name:$('tuser').value,value:$('ttag').value});if(!r.error)$('set').close()};
+$('members').onclick=()=>{const c=chat(),boss=c.admins.includes(S.me);
+  $('memlist').replaceChildren(...c.members.map(n=>{const a=c.admins.includes(n),row=el('p',{className:'row'},el('span',{className:'grow',textContent:nm(n)+' @'+n+(a?' (admin)':'')}));
+    const act=(text,action)=>row.append(el('button',{textContent:text,onclick:async()=>{await group(action,n);$('mem').close()}}));
+    if(boss){act(a?'Remove admin':'Make admin','admin');if(n!==S.me)act('Remove','remove')}return row}));$('mem').showModal()};
 $('pic').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const img=await createImageBitmap(f),c=el('canvas',{width:128,height:128}),n=Math.min(img.width,img.height);
   c.getContext('2d').drawImage(img,(img.width-n)/2,(img.height-n)/2,n,n,0,0,128,128);req('avatar',{data:c.toDataURL('image/jpeg',.85)})};
 $('find').oninput=render;$('back').onclick=()=>$('app').classList.remove('open');
@@ -155,25 +169,31 @@ async function startCall(id,video){
   if(calling)return;calling=true;
   try{local=await navigator.mediaDevices.getUserMedia({audio:true,video})}catch{calling=false;return alert('Allow microphone and camera access to call')}
   $('call').hidden=false;$('cam').hidden=$('share').hidden=!video;$('mic').textContent='Mute';$('cam').textContent='Camera off';
-  tile('me',local,'You').muted=true;
+  $('status').textContent='Waiting for others';tile('me',local,'You').muted=true;
   const r=await req('call-join',{chat:id,video});
-  for(const p of r.peers||[]){const x=peer(p.id,p.name);await x.pc.setLocalDescription(await x.pc.createOffer());await send(p.id,p.name,x.pc.localDescription)}
+  for(const p of r.peers||[]){const x=peer(p.id,p.name);if(!video)x.pc.addTransceiver('video',{direction:'recvonly'});await x.pc.setLocalDescription(await x.pc.createOffer());await send(p.id,p.name,x.pc.localDescription)}
 }
-const send=async(to,name,d)=>socket.emit('signal',{to,data:await seal(await pair(name),enc.encode(JSON.stringify(d)),'call|'+S.me)});
-function tile(id,stream,name){let v=$('v'+id);if(!v){v=el('video',{id:'v'+id,autoplay:true,playsInline:true,title:name});$('videos').append(v)}v.srcObject=stream;return v}
+let outbox=Promise.resolve();const send=(to,name,d)=>outbox=outbox.then(async()=>socket.emit('signal',{to,data:await seal(await pair(name),enc.encode(JSON.stringify(d)),'call|'+S.me)})).catch(console.error);
+function tile(id,stream,name){let v=$('v'+id);if(!v){v=el('video',{id:'v'+id,autoplay:true,playsInline:true,title:name});$('videos').append(v)}v.srcObject=stream;v.play().catch(()=>$('sound').hidden=false);return v}
+$('sound').onclick=()=>{document.querySelectorAll('video').forEach(v=>v.play());$('sound').hidden=true};
 function peer(id,name){
   if(peers[id])return peers[id];
   const pc=new RTCPeerConnection({iceServers:S.ice});
   local.getTracks().forEach(t=>pc.addTrack(screen&&t.kind==='video'?screen.getVideoTracks()[0]:t,local));
   pc.onicecandidate=e=>e.candidate&&send(id,name,{candidate:e.candidate});
   pc.ontrack=e=>tile(id,e.streams[0],name);
-  return peers[id]={pc,queue:Promise.resolve()};
+  pc.onconnectionstatechange=()=>$('status').textContent={connected:'Connected',failed:'Could not connect. The app needs a TURN server for this network.',disconnected:'Connection interrupted'}[pc.connectionState]||'Connecting';
+  return peers[id]={pc,early:[],queue:Promise.resolve()};
 }
 socket.on('signal',({from,name,data})=>{if(!local)return;const p=peer(from,name),pc=p.pc;
-  p.queue=p.queue.then(async()=>{data=JSON.parse(dec.decode(await unseal(await pair(name),data,'call|'+name)));if(data.candidate)return pc.addIceCandidate(data.candidate);
-    await pc.setRemoteDescription(data);if(data.type==='offer'){await pc.setLocalDescription(await pc.createAnswer());await send(from,name,pc.localDescription)}}).catch(console.error)});
+  p.queue=p.queue.then(async()=>{data=JSON.parse(dec.decode(await unseal(await pair(name),data,'call|'+name)));if(data.candidate)return pc.remoteDescription?pc.addIceCandidate(data.candidate):p.early.push(data.candidate);
+    await pc.setRemoteDescription(data);for(const x of p.early.splice(0))await pc.addIceCandidate(x);if(data.type==='offer'){await pc.setLocalDescription(await pc.createAnswer());await send(from,name,pc.localDescription)}}).catch(console.error)});
 socket.on('peer-left',id=>{peers[id]?.pc.close();delete peers[id];$('v'+id)?.remove()});
-socket.on('ring',({chat:id,from,video})=>{if(!calling&&confirm(from+' is starting a '+(video?'video':'voice')+' call. Join?'))startCall(id,video)});
+let ringing;
+socket.on('ring',({chat:id,from})=>{if(calling)return;ringing=id;$('ringtext').textContent=(S?nm(from):from)+' is calling';$('ring').hidden=false});
+const answer=video=>{$('ring').hidden=true;startCall(ringing,video)};
+$('joinv').onclick=()=>answer(true);$('joina').onclick=()=>answer(false);$('nojoin').onclick=()=>$('ring').hidden=true;
+socket.on('call-end',()=>endCall());
 function endCall(){
   socket.connected&&socket.emit('call-leave');Object.values(peers).forEach(p=>p.pc.close());peers={};
   [local,screen].forEach(s=>s?.getTracks().forEach(t=>t.stop()));local=screen=null;calling=false;$('videos').replaceChildren();$('call').hidden=true;

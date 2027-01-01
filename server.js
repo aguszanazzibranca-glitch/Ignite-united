@@ -2,8 +2,28 @@ const express=require('express'),http=require('http'),fs=require('fs'),path=requ
 const app=express(),server=http.createServer(app),io=require('socket.io')(server,{maxHttpBufferSize:3e6});
 const FILE=path.join(process.env.DATA_DIR||__dirname,'data.json');
 let db={users:{},tokens:{},chats:{}};
-if(fs.existsSync(FILE))db=JSON.parse(fs.readFileSync(FILE));
-let timer;const save=()=>{clearTimeout(timer);timer=setTimeout(()=>fs.writeFile(FILE,JSON.stringify(db),e=>e&&console.error(e)),300)};
+// With DATABASE_URL set, data lives in Postgres and survives restarts. Without it, a local file is used.
+const pg=process.env.DATABASE_URL?new (require('pg').Pool)({connectionString:process.env.DATABASE_URL,max:2}):null;
+if(pg)pg.on('error',e=>console.error(e.message));
+const stored=new Map();
+const rows=()=>new Map([['users',db.users],['tokens',db.tokens],...Object.entries(db.chats).map(([id,c])=>['chat:'+id,c])].map(([k,v])=>[k,JSON.stringify(v)]));
+async function load(){
+  if(!pg){if(fs.existsSync(FILE))db=JSON.parse(fs.readFileSync(FILE));return console.log('Saving to a file. Set DATABASE_URL to keep data on free hosting.')}
+  await pg.query('create table if not exists ignite(k text primary key, v text not null)');
+  for(const{k,v}of(await pg.query('select k,v from ignite')).rows){stored.set(k,v);
+    if(k.startsWith('chat:'))db.chats[k.slice(5)]=JSON.parse(v);else db[k]=JSON.parse(v)}
+  console.log('Database connected');
+}
+async function write(){
+  if(!pg)return fs.promises.writeFile(FILE,JSON.stringify(db));
+  const now=rows();
+  for(const[k,v]of now)if(stored.get(k)!==v){await pg.query('insert into ignite values($1,$2) on conflict(k) do update set v=$2',[k,v]);stored.set(k,v)}
+  for(const k of[...stored.keys()])if(!now.has(k)){await pg.query('delete from ignite where k=$1',[k]);stored.delete(k)}
+}
+let timer,queue=Promise.resolve();
+const flush=()=>{timer=null;return queue=queue.then(write).catch(e=>{console.error('Save failed:',e.message);save()})};
+const save=()=>{timer||(timer=setTimeout(flush,300))};
+process.on('SIGTERM',()=>{clearTimeout(timer);flush().finally(()=>process.exit(0))});
 const has=(o,k)=>typeof k==='string'&&Object.hasOwn(o,k);
 const ice=[{urls:'stun:stun.l.google.com:19302'},...JSON.parse(process.env.ICE_SERVERS||'[]')];
 const page=fs.readFileSync(path.join(__dirname,'public/index.html'),'utf8');
@@ -33,7 +53,7 @@ io.on('connection',s=>{
   const mine=id=>{if(!has(db.chats,id)||!db.chats[id].members.includes(me))throw Error('Chat not found');return db.chats[id]};
   const leaveCall=()=>{const r=s.data.call;if(!r)return;s.leave(r);s.data.call=null;io.to(r).emit('peer-left',s.id)};
 
-  on('auth',async({mode,user,pass,token,pub,vault,invite})=>{
+  on('auth',async({mode,user,pass,token,pub,vault})=>{
     let n;const ip=String(s.handshake.headers['x-forwarded-for']||s.handshake.address).split(',').pop().trim();
     if(token){const t=has(db.tokens,digest(token))&&db.tokens[digest(token)];if(!t||t.exp<Date.now())throw Error('Please log in again');n=t.n}
     else{
@@ -41,8 +61,7 @@ io.on('connection',s=>{
       n=String(user||'').trim().toLowerCase();pass=String(pass||'');
       if(!/^[a-z0-9_]{3,20}$/.test(n)||!/^[a-f0-9]{64}$/.test(pass))throw Error('Username: 3-20 letters, numbers or _');
       if(mode==='register'){
-        if(process.env.INVITE_CODE&&invite!==process.env.INVITE_CODE)throw Error('Wrong invite code');
-        if(typeof pub?.x!=='string'||typeof pub?.y!=='string'||typeof vault?.data!=='string'||JSON.stringify(vault).length>2000)throw Error('Could not create keys');
+                if(typeof pub?.x!=='string'||typeof pub?.y!=='string'||typeof vault?.data!=='string'||JSON.stringify(vault).length>2000)throw Error('Could not create keys');
         const hash=await bcrypt.hash(pass,10);
         if(has(db.users,n))throw Error('That username is taken');
         db.users[n]={hash,avatar:'',pub:{kty:'EC',crv:'P-256',x:pub.x,y:pub.y},vault:{iv:vault.iv,data:vault.data},blocked:[]};
@@ -115,4 +134,4 @@ io.on('connection',s=>{
     if(t&&s.data.call&&t.data.call===s.data.call)t.emit('signal',{from:s.id,name:me,data})});
   s.on('disconnect',()=>{leaveCall();if(me)sync(contacts(me))});
 });
-server.listen(process.env.PORT||3000,()=>console.log('IGNITE UNITED running'));
+load().then(()=>server.listen(process.env.PORT||3000,()=>console.log('TheyChat running'))).catch(e=>{console.error('Could not load data:',e.message);process.exit(1)});

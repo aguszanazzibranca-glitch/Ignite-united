@@ -1,4 +1,4 @@
-<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IGNITE UNITED</title>
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TheyChat</title><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#ff5a1f">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Unbounded:wght@700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#f6f5fb;--card:#fff;--ink:#1d1436;--mute:#6d6787;--line:#dedbea;--flame:#ff5a1f;--sun:#ffc233;color-scheme:light dark}
@@ -28,9 +28,9 @@ dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);border
 #back{display:none}
 @media(max-width:700px){#app{grid-template-columns:1fr}#app main,#app.open aside{display:none}#app.open main{display:flex}#back{display:block}}
 </style>
-<form id="auth"><h1>IGNITE<br>UNITED</h1><p>Chat and call with your people.</p>
+<form id="auth"><img src="/icon-192.png" alt="" width="84" height="84" style="border-radius:20px"><h1>TheyChat</h1><p>Chat and call with your people.</p>
 <input id="user" placeholder="Username" autocomplete="username" required><input id="pass" type="password" placeholder="Password (8+ characters)" required>
-<input id="invite" placeholder="Invite code (new accounts, if you have one)"><small>Messages are end-to-end encrypted. If you forget your password, they cannot be recovered.</small>
+<small>Messages are end-to-end encrypted. If you forget your password, they cannot be recovered.</small>
 <button class="go" value="login">Log in</button><button value="register">Create account</button></form>
 <div id="app" hidden>
 <aside><div class="row"><label id="myav" title="Change profile picture" style="cursor:pointer"></label><h2 class="grow" id="myname"></h2><button id="gear">Settings</button></div>
@@ -48,7 +48,7 @@ dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);border
 <script src="/socket.io/socket.io.js"></script>
 <script>
 const $=id=>document.getElementById(id),socket=io();
-let S,cur,local,screen,peers={},calling=false,typed=0,tt;
+let unread={},S,cur,local,screen,peers={},calling=false,typed=0,tt;
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
 const store={get:()=>{try{return localStorage.token}catch{}},set:v=>{try{v?localStorage.token=v:localStorage.removeItem('token')}catch{}}};
 const req=(ev,d)=>new Promise(res=>socket.emit(ev,d,r=>{if(r.error)alert(r.error);res(r)}));
@@ -89,7 +89,7 @@ $('auth').onsubmit=async e=>{e.preventDefault();const mode=e.submitter.value,use
   const extra={};
   if(mode==='register'){const k=await crypto.subtle.generateKey(EC,true,['deriveKey']);extra.pub=await crypto.subtle.exportKey('jwk',k.publicKey);
     extra.vault=await seal(wrap,enc.encode(JSON.stringify(await crypto.subtle.exportKey('jwk',k.privateKey))),user)}
-  socket.emit('auth',{mode,user,pass,invite:$('invite').value,...extra},async r=>{
+  socket.emit('auth',{mode,user,pass,...extra},async r=>{
     if(r.error)return alert(r.error);
     const jwk=JSON.parse(dec.decode(await unseal(wrap,r.vault,user)));
     priv=await crypto.subtle.importKey('jwk',jwk,EC,false,['deriveKey']);myName=r.name;keys={};
@@ -111,11 +111,16 @@ socket.on('state',inOrder(async s=>{if(!priv)return;pubs={};keys={};s.users.forE
 function render(){
   const q=$('find').value.toLowerCase(),list=$('list');list.replaceChildren();
   const row=(name,title,sub,on,click)=>title.toLowerCase().includes(q)&&list.append(el('div',{className:'item'+(on?' on':''),onclick:click,tabIndex:0,onkeydown:e=>e.key==='Enter'&&click()},av(name),el('div',{className:'grow'},el('div',{textContent:title.includes(',')||!S.users.some(u=>u.name===name)?title:nm(name)}),el('small',{textContent:sub}))));
-  S.chats.filter(c=>c.group).forEach(c=>row(label(c),label(c),c.members.length+' members',c.id===cur,()=>open(c.id)));
-  S.chats.filter(c=>!c.group).forEach(c=>{const u=S.users.find(u=>u.name===label(c));row(u.name,nm(u.name),'@'+u.name+(u.online?', online':', offline'),c.id===cur,()=>open(c.id))});
+  const last=c=>c.msgs[c.msgs.length-1]?.at||0;
+  [...S.chats].sort((a,b)=>last(b)-last(a)).forEach(c=>{
+    const name=c.group?label(c):label(c),u=S.users.find(u=>u.name===name),m=c.msgs.filter(m=>!S.blocked.includes(m.from)).pop();
+    const preview=!m?(c.group?c.members.length+' members':u?.online?'Online':'Offline'):m.deleted?'Message deleted':(m.file?'📎 '+m.file.name:m.text).slice(0,34);
+    row(name,c.group?name:nm(name),(unread[c.id]?'● '+unread[c.id]+' new: ':u?.online?'🟢 ':'')+preview,c.id===cur,()=>open(c.id))});
+  const total=Object.values(unread).reduce((a,b)=>a+b,0);document.title=(total?'('+total+') ':'')+'TheyChat';
+  if(!S.chats.length)list.append(el('p',{textContent:'No chats yet. Tap New chat and type a friend’s username.'}));
   show();
 }
-function open(id){cur=id;$('app').classList.add('open');render()}
+function open(id){cur=id;delete unread[id];$('app').classList.add('open');render()}
 function show(){
   const c=chat();$('send').hidden=$('tools').hidden=!c;$('msgs').replaceChildren();
   $('title').textContent=c?(c.group?label(c):nm(label(c))):'Pick a chat';$('sub').textContent=c?c.members.map(nm).join(', '):'Choose a person or make a group.';
@@ -131,6 +136,7 @@ function draw(m){
   const old=$('m'+m.id);if(old)old.replaceWith(node);else{$('msgs').append(node);$('msgs').scrollTop=1e9}
 }
 socket.on('msg',inOrder(async({chat:id,m})=>{const c=S.chats.find(c=>c.id===id);if(!c)return;c.msgs.push(await read(id,m));if(id===cur&&!S.blocked.includes(m.from))draw(m);
+  if(m.from!==S.me&&!S.blocked.includes(m.from)&&(id!==cur||document.hidden))unread[id]=(unread[id]||0)+1;render();if(id===cur)$('msgs').scrollTop=1e9;
   if(m.from!==S.me&&!S.blocked.includes(m.from)&&document.hidden&&window.Notification?.permission==='granted')new Notification('New message from '+m.from)}));
 socket.on('change',inOrder(async({chat:id,m})=>{const c=S.chats.find(c=>c.id===id),i=c?c.msgs.findIndex(x=>x.id===m.id):-1;if(i<0)return;c.msgs[i]=await read(id,m);if(id===cur&&!S.blocked.includes(m.from))draw(m)}));
 socket.on('typing',({chat:id,from})=>{if(id!==cur)return;$('sub').textContent=from+' is typing';clearTimeout(tt);tt=setTimeout(()=>chat()&&($('sub').textContent=chat().members.join(', ')),1500)});
@@ -150,7 +156,7 @@ $('members').onclick=()=>{const c=chat(),boss=c.admins.includes(S.me);
     if(boss){act(a?'Remove admin':'Make admin','admin');if(n!==S.me)act('Remove','remove')}return row}));$('mem').showModal()};
 $('pic').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const img=await createImageBitmap(f),c=el('canvas',{width:128,height:128}),n=Math.min(img.width,img.height);
   c.getContext('2d').drawImage(img,(img.width-n)/2,(img.height-n)/2,n,n,0,0,128,128);req('avatar',{data:c.toDataURL('image/jpeg',.85)})};
-$('find').oninput=render;$('back').onclick=()=>$('app').classList.remove('open');
+$('find').oninput=render;document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S&&unread[cur]){delete unread[cur];render()}});$('back').onclick=()=>$('app').classList.remove('open');
 $('out').onclick=async()=>{socket.emit('logout');store.set();await idb('readwrite',s=>s.delete('me'));location.reload()};
 const names=t=>String(t||'').toLowerCase().split(/[\s,]+/).filter(Boolean);
 $('newchat').onclick=async()=>{const n=names(prompt('Username to chat with'))[0];if(n){const r=await req('open',{members:[n]});r.id&&open(r.id)}};

@@ -1,0 +1,213 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TheyChat</title><link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#ff5a1f">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Unbounded:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f6f5fb;--card:#fff;--ink:#1d1436;--mute:#6d6787;--line:#dedbea;--flame:#ff5a1f;--sun:#ffc233;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#150f2b;--card:#211940;--ink:#f3f0ff;--mute:#a9a2c8;--line:#352b5c}}
+*{box-sizing:border-box}body{margin:0;height:100dvh;font:15px/1.45 Figtree,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+h1,h2{font-family:Unbounded,system-ui;margin:0}h2{font-size:15px}[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 11px}
+button{cursor:pointer}.go{background:var(--flame);border-color:var(--flame);color:#fff;font-weight:600}
+#auth{max-width:340px;margin:auto;padding:12vh 20px;display:grid;gap:10px}
+#auth h1{font-size:44px;line-height:1.05;background:linear-gradient(var(--sun),var(--flame));-webkit-background-clip:text;color:transparent}
+#app{display:grid;grid-template-columns:280px 1fr;height:100%}
+aside,main{display:flex;flex-direction:column;min-height:0;min-width:0}aside{border-right:1px solid var(--line);padding:12px;gap:8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:0}
+#list{overflow:auto;flex:1}.item{display:flex;gap:9px;align-items:center;padding:8px;border-radius:8px;cursor:pointer}
+.item.on{background:var(--card);box-shadow:inset 3px 0 var(--flame)}
+.av{width:36px;height:36px;border-radius:50%;background:var(--sun);color:#1d1436;display:grid;place-items:center;font-weight:600;object-fit:cover;flex:none}
+header{padding:10px 14px;border-bottom:1px solid var(--line)}
+#msgs{flex:1;overflow:auto;padding:14px}.m{max-width:75%;margin:0 0 10px;width:fit-content}.m.me{margin-left:auto}
+.b{background:var(--card);padding:8px 12px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}.me .b{background:var(--flame);color:#fff}
+.b img{display:block;max-width:100%;max-height:260px}.b a{color:inherit}small{color:var(--mute)}
+.m button{border:0;background:none;padding:0 3px;font-size:12px}
+#send{padding:10px;display:flex;gap:8px}
+#call{position:fixed;inset:0;background:#0f0a22;color:#fff;display:flex;flex-direction:column;padding:12px;gap:10px;z-index:5}
+#videos{flex:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px;min-height:0;overflow:auto}
+video{width:100%;height:100%;object-fit:contain;background:#000;border-radius:10px}#call button{color:var(--ink)}
+dialog{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(340px,92vw)}
+#back{display:none}
+@media(max-width:700px){#app{grid-template-columns:1fr}#app main,#app.open aside{display:none}#app.open main{display:flex}#back{display:block}}
+</style>
+<form id="auth"><img src="/icon-192.png" alt="" width="84" height="84" style="border-radius:20px"><h1>TheyChat</h1><p>Chat and call with your people.</p>
+<input id="user" placeholder="Username" autocomplete="username" required><input id="pass" type="password" placeholder="Password (8+ characters)" required>
+<small>Messages are end-to-end encrypted. If you forget your password, they cannot be recovered.</small>
+<button class="go" value="login">Log in</button><button value="register">Create account</button></form>
+<div id="app" hidden>
+<aside><div class="row"><label id="myav" title="Change profile picture" style="cursor:pointer"></label><h2 class="grow" id="myname"></h2><button id="gear">Settings</button></div>
+<input id="pic" type="file" accept="image/*" hidden><input id="find" placeholder="Search"><button class="go" id="newgroup">New group</button><button id="newchat">New chat</button><div id="list"></div></aside>
+<main><header class="row"><button id="back">Back</button><div class="grow"><h2 id="title">Pick a chat</h2><small id="sub">Choose a person or make a group.</small></div>
+<span id="tools" hidden><button id="voice">Voice call</button> <button id="video">Video call</button> <button id="verify">Safety code</button> <button id="block">Block</button> <button id="members">Members</button> <button id="add">Add</button> <button id="rename">Rename</button> <button id="leave">Leave</button></span></header>
+<div id="msgs"></div><form id="send" hidden><label><input id="file" type="file" hidden><span title="Attach a file">📎</span></label><input id="text" class="grow" placeholder="Message" autocomplete="off"><button class="go">Send</button></form></main></div>
+<dialog id="dlg"><form method="dialog" class="row"><input id="gname" placeholder="Group name" class="grow"><input id="people" placeholder="Usernames, separated by commas" style="width:100%"><button value="ok" class="go">Create group</button><button value="no">Cancel</button></form></dialog>
+<dialog id="set"><h2>Settings</h2><p><input id="dname" placeholder="Display name" maxlength="30"> <button id="savename">Save name</button></p><p><button id="newpic">Change profile picture</button></p>
+<div id="ownerbox"><p>Give a nametag (leave the tag empty to remove it)</p><input id="tuser" placeholder="Username"> <input id="ttag" placeholder="Nametag" maxlength="20"> <button id="givetag">Save nametag</button></div>
+<p><button id="out">Log out</button> <button id="shut">Close</button></p></dialog>
+<dialog id="mem"><h2>Members</h2><div id="memlist"></div><p><button id="memshut">Close</button></p></dialog>
+<div id="ring" hidden style="position:fixed;top:10px;left:10px;right:10px;z-index:9;background:var(--card);border:2px solid var(--flame);border-radius:12px;padding:12px" class="row"><span class="grow" id="ringtext"></span><button class="go" id="joinv">Join with video</button><button id="joina">Join voice only</button><button id="nojoin">Dismiss</button></div>
+<div id="call" hidden><div id="status">Waiting for others</div><button id="sound" hidden>Tap to turn on sound</button><div id="videos"></div><div class="row"><button id="mic">Mute</button><button id="cam">Camera off</button><button id="share">Share screen</button><button class="go" id="end" style="color:#fff">End call</button></div></div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $=id=>document.getElementById(id),socket=io();
+let unread={},S,cur,local,screen,peers={},calling=false,typed=0,tt;
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+const store={get:()=>{try{return localStorage.token}catch{}},set:v=>{try{v?localStorage.token=v:localStorage.removeItem('token')}catch{}}};
+const req=(ev,d)=>new Promise(res=>socket.emit(ev,d,r=>{if(r.error)alert(r.error);res(r)}));
+const av=name=>{const u=S.users.find(u=>u.name===name);return u&&u.avatar?el('img',{className:'av',src:u.avatar,alt:name}):el('span',{className:'av',textContent:(name||'?')[0].toUpperCase()})};
+const chat=()=>S.chats.find(c=>c.id===cur);
+const nm=n=>{const u=S.users.find(u=>u.name===n);return(u?.display||n)+(u?.tag?' ['+u.tag+']':'')};
+const label=c=>c.group?c.name||c.members.map(nm).join(', '):c.members.find(n=>n!==S.me);
+
+const enc=new TextEncoder(),dec=new TextDecoder(),b64=b=>{let s='';new Uint8Array(b).forEach(x=>s+=String.fromCharCode(x));return btoa(s)},un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const gcm=(iv,aad)=>({name:'AES-GCM',iv,additionalData:enc.encode(aad)});
+const seal=async(key,data,aad)=>{const iv=crypto.getRandomValues(new Uint8Array(12));return{iv:b64(iv),data:b64(await crypto.subtle.encrypt(gcm(iv,aad),key,data))}};
+const unseal=(key,box,aad)=>crypto.subtle.decrypt(gcm(un(box.iv),aad),key,un(box.data));
+const EC={name:'ECDH',namedCurve:'P-256'};
+let priv,myName,keys={},pubs={};
+const idb=(mode,fn)=>new Promise((res,rej)=>{const o=indexedDB.open('ignite',1);o.onupgradeneeded=()=>o.result.createObjectStore('k');o.onerror=rej;
+  o.onsuccess=()=>{const r=fn(o.result.transaction('k',mode).objectStore('k'));r.onsuccess=()=>res(r.result);r.onerror=rej}});
+function pair(name){return keys[name]||(keys[name]=crypto.subtle.importKey('jwk',pubs[name],EC,false,[]).then(pub=>crypto.subtle.deriveKey({name:'ECDH',public:pub},priv,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])))}
+async function lock(c,payload){
+  const raw=crypto.getRandomValues(new Uint8Array(32)),key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt']);
+  const aad=c.id+'|'+S.me,body=await seal(key,enc.encode(JSON.stringify(payload)),aad),list={};
+  for(const n of c.members)list[n]=await seal(await pair(n),raw,aad);
+  return{iv:body.iv,body:body.data,keys:list};
+}
+async function read(id,m){
+  if(m.deleted)return m;
+  try{const aad=id+'|'+m.from,raw=await unseal(await pair(m.from),m.box.keys[S.me],aad);
+    const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+    const p=JSON.parse(dec.decode(await unseal(key,{iv:m.box.iv,data:m.box.body},aad)));m.text=String(p.text||'');m.file=p.file;
+  }catch{m.text='🔒 This message cannot be read (it may be from before you joined)';m.locked=true}
+  return m;
+}
+$('auth').onsubmit=async e=>{e.preventDefault();const mode=e.submitter.value,user=$('user').value.trim().toLowerCase(),pw=$('pass').value;
+  if(pw.length<10)return alert('Password needs at least 10 characters');
+  const base=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);
+  const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode('ignite:'+user),iterations:600000},base,512));
+  const pass=[...bits.slice(0,32)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  const wrap=await crypto.subtle.importKey('raw',bits.slice(32),'AES-GCM',false,['encrypt','decrypt']);
+  const extra={};
+  if(mode==='register'){const k=await crypto.subtle.generateKey(EC,true,['deriveKey']);extra.pub=await crypto.subtle.exportKey('jwk',k.publicKey);
+    extra.vault=await seal(wrap,enc.encode(JSON.stringify(await crypto.subtle.exportKey('jwk',k.privateKey))),user)}
+  socket.emit('auth',{mode,user,pass,...extra},async r=>{
+    if(r.error)return alert(r.error);
+    const jwk=JSON.parse(dec.decode(await unseal(wrap,r.vault,user)));
+    priv=await crypto.subtle.importKey('jwk',jwk,EC,false,['deriveKey']);myName=r.name;keys={};
+    await idb('readwrite',s=>s.put({priv,name:myName},'me'));store.set(r.token);$('pass').value='';
+    socket.emit('auth',{token:r.token},()=>{});
+  });
+};
+socket.on('connect',async()=>{const token=store.get(),saved=token&&await idb('readonly',s=>s.get('me'));if(!saved)return;
+  priv=saved.priv;myName=saved.name;socket.emit('auth',{token},r=>{if(r.error){store.set();location.reload()}})});
+socket.on('disconnect',()=>endCall());
+let chain=Promise.resolve();const inOrder=fn=>d=>{chain=chain.then(()=>fn(d)).catch(console.error)};
+function trust(u){const k='pin:'+myName+':'+u.name,v=u.pub.x+u.pub.y;let old;try{old=localStorage[k]}catch{}
+  if(old&&old!==v&&!confirm('Warning: the security key for '+u.name+' changed. Accept it only if you have checked with them.'))return;
+  try{localStorage[k]=v}catch{}pubs[u.name]=u.pub}
+socket.on('state',inOrder(async s=>{if(!priv)return;pubs={};keys={};s.users.forEach(trust);S=s;
+  for(const c of s.chats)await Promise.all(c.msgs.map(m=>read(c.id,m)));
+  $('auth').hidden=true;$('app').hidden=false;$('myname').textContent=nm(s.me);$('myav').replaceChildren(av(s.me));render()}));
+
+function render(){
+  const q=$('find').value.toLowerCase(),list=$('list');list.replaceChildren();
+  const row=(name,title,sub,on,click)=>title.toLowerCase().includes(q)&&list.append(el('div',{className:'item'+(on?' on':''),onclick:click,tabIndex:0,onkeydown:e=>e.key==='Enter'&&click()},av(name),el('div',{className:'grow'},el('div',{textContent:title.includes(',')||!S.users.some(u=>u.name===name)?title:nm(name)}),el('small',{textContent:sub}))));
+  const last=c=>c.msgs[c.msgs.length-1]?.at||0;
+  [...S.chats].sort((a,b)=>last(b)-last(a)).forEach(c=>{
+    const name=c.group?label(c):label(c),u=S.users.find(u=>u.name===name),m=c.msgs.filter(m=>!S.blocked.includes(m.from)).pop();
+    const preview=!m?(c.group?c.members.length+' members':u?.online?'Online':'Offline'):m.deleted?'Message deleted':(m.file?'📎 '+m.file.name:m.text).slice(0,34);
+    row(name,c.group?name:nm(name),(unread[c.id]?'● '+unread[c.id]+' new: ':u?.online?'🟢 ':'')+preview,c.id===cur,()=>open(c.id))});
+  const total=Object.values(unread).reduce((a,b)=>a+b,0);document.title=(total?'('+total+') ':'')+'TheyChat';
+  if(!S.chats.length)list.append(el('p',{textContent:'No chats yet. Tap New chat and type a friend’s username.'}));
+  show();
+}
+function open(id){cur=id;delete unread[id];$('app').classList.add('open');render()}
+function show(){
+  const c=chat();$('send').hidden=$('tools').hidden=!c;$('msgs').replaceChildren();
+  $('title').textContent=c?(c.group?label(c):nm(label(c))):'Pick a chat';$('sub').textContent=c?c.members.map(nm).join(', '):'Choose a person or make a group.';
+  if(!c)return;['add','rename','leave'].forEach(i=>$(i).hidden=!c.group);$('members').hidden=!c.group;if(c.group)$('add').hidden=$('rename').hidden=!c.admins.includes(S.me);$('block').hidden=c.group;$('block').textContent=S.blocked.includes(label(c))?'Unblock':'Block';c.msgs.filter(m=>!S.blocked.includes(m.from)).forEach(draw);
+}
+function draw(m){
+  const b=el('div',{className:'b',textContent:m.deleted?'Message deleted':m.text});
+  if(m.file){const d=m.file.data;b.append(/^data:image\/(png|jpeg|gif|webp)/.test(d)?el('img',{src:d,alt:m.file.name}):el('a',{href:d,download:m.file.name,textContent:'📄 '+m.file.name}))}
+  const change=(type,value)=>req('change',{chat:cur,id:m.id,type,value}),acts=el('div');
+  if(!m.deleted){['👍','❤️','😂','🔥'].forEach(x=>{const n=(m.reacts[x]||[]).length;acts.append(el('button',{textContent:x+(n||''),onclick:()=>change('react',x)}))});
+    if(m.from===S.me&&!m.locked)acts.append(el('button',{textContent:'Edit',onclick:()=>{const t=prompt('Edit message',m.text);t&&lock(chat(),{text:t,file:m.file}).then(box=>change('edit',box))}}),el('button',{textContent:'Delete',onclick:()=>change('delete')}))}
+  const node=el('div',{id:'m'+m.id,className:'m'+(m.from===S.me?' me':'')},el('small',{textContent:nm(m.from)+' @'+m.from+', '+new Date(m.at).toLocaleString([],{dateStyle:'short',timeStyle:'short'})+(m.edited?' (edited)':'')}),b,acts);
+  const old=$('m'+m.id);if(old)old.replaceWith(node);else{$('msgs').append(node);$('msgs').scrollTop=1e9}
+}
+socket.on('msg',inOrder(async({chat:id,m})=>{const c=S.chats.find(c=>c.id===id);if(!c)return;c.msgs.push(await read(id,m));if(id===cur&&!S.blocked.includes(m.from))draw(m);
+  if(m.from!==S.me&&!S.blocked.includes(m.from)&&(id!==cur||document.hidden))unread[id]=(unread[id]||0)+1;render();if(id===cur)$('msgs').scrollTop=1e9;
+  if(m.from!==S.me&&!S.blocked.includes(m.from)&&document.hidden&&window.Notification?.permission==='granted')new Notification('New message from '+m.from)}));
+socket.on('change',inOrder(async({chat:id,m})=>{const c=S.chats.find(c=>c.id===id),i=c?c.msgs.findIndex(x=>x.id===m.id):-1;if(i<0)return;c.msgs[i]=await read(id,m);if(id===cur&&!S.blocked.includes(m.from))draw(m)}));
+socket.on('typing',({chat:id,from})=>{if(id!==cur)return;$('sub').textContent=from+' is typing';clearTimeout(tt);tt=setTimeout(()=>chat()&&($('sub').textContent=chat().members.join(', ')),1500)});
+
+const readFile=f=>new Promise(res=>{const r=new FileReader();r.onload=()=>res(r.result);r.readAsDataURL(f)});
+$('send').onsubmit=e=>{e.preventDefault();const t=$('text').value.trim(),c=chat();if(t){$('text').value='';lock(c,{text:t.slice(0,4000)}).then(box=>req('msg',{chat:c.id,box}))}window.Notification?.permission==='default'&&Notification.requestPermission()};
+$('text').oninput=()=>{if(Date.now()-typed>1000){typed=Date.now();socket.emit('typing',{chat:cur})}};
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>1e6)return alert('Files must be under 1 MB');const c=chat();req('msg',{chat:c.id,box:await lock(c,{file:{name:f.name,data:await readFile(f)}})})};
+$('myav').onclick=$('newpic').onclick=()=>$('pic').click();
+$('gear').onclick=()=>{$('dname').value=S.users.find(u=>u.name===S.me)?.display||'';$('ownerbox').hidden=!S.owner;$('set').showModal()};
+$('shut').onclick=()=>$('set').close();$('memshut').onclick=()=>$('mem').close();
+$('savename').onclick=async()=>{await req('name',{value:$('dname').value});$('set').close()};
+$('givetag').onclick=async()=>{const r=await req('tag',{name:$('tuser').value,value:$('ttag').value});if(!r.error)$('set').close()};
+$('members').onclick=()=>{const c=chat(),boss=c.admins.includes(S.me);
+  $('memlist').replaceChildren(...c.members.map(n=>{const a=c.admins.includes(n),row=el('p',{className:'row'},el('span',{className:'grow',textContent:nm(n)+' @'+n+(a?' (admin)':'')}));
+    const act=(text,action)=>row.append(el('button',{textContent:text,onclick:async()=>{await group(action,n);$('mem').close()}}));
+    if(boss){act(a?'Remove admin':'Make admin','admin');if(n!==S.me)act('Remove','remove')}return row}));$('mem').showModal()};
+$('pic').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const img=await createImageBitmap(f),c=el('canvas',{width:128,height:128}),n=Math.min(img.width,img.height);
+  c.getContext('2d').drawImage(img,(img.width-n)/2,(img.height-n)/2,n,n,0,0,128,128);req('avatar',{data:c.toDataURL('image/jpeg',.85)})};
+$('find').oninput=render;document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S&&unread[cur]){delete unread[cur];render()}});$('back').onclick=()=>$('app').classList.remove('open');
+$('out').onclick=async()=>{socket.emit('logout');store.set();await idb('readwrite',s=>s.delete('me'));location.reload()};
+const names=t=>String(t||'').toLowerCase().split(/[\s,]+/).filter(Boolean);
+$('newchat').onclick=async()=>{const n=names(prompt('Username to chat with'))[0];if(n){const r=await req('open',{members:[n]});r.id&&open(r.id)}};
+$('newgroup').onclick=()=>{$('gname').value=$('people').value='';$('dlg').returnValue='';$('dlg').showModal()};
+$('dlg').onclose=async()=>{if($('dlg').returnValue!=='ok')return;const r=await req('open',{members:names($('people').value),name:$('gname').value||'New group'});r.id&&open(r.id)};
+$('block').onclick=()=>req('block',{name:label(chat())});
+$('verify').onclick=async()=>{const lines=[];for(const n of chat().members){const d=await crypto.subtle.digest('SHA-256',enc.encode(pubs[n].x+pubs[n].y));
+  lines.push(n+': '+[...new Uint8Array(d).slice(0,10)].map(x=>x.toString(16).padStart(2,'0')).join('').match(/.{4}/g).join(' '))}
+  alert('Compare these in person or on another app. They should match on everyone’s screen.\n\n'+lines.join('\n'))};
+const group=(action,value)=>req('group',{chat:cur,action,value});
+$('add').onclick=()=>{const n=prompt('Username to add');n&&group('add',n.trim().toLowerCase())};
+$('rename').onclick=()=>{const n=prompt('New group name');n&&group('rename',n)};
+$('leave').onclick=()=>confirm('Leave this group?')&&group('leave');
+
+async function startCall(id,video){
+  if(calling)return;calling=true;
+  try{local=await navigator.mediaDevices.getUserMedia({audio:true,video})}catch{calling=false;return alert('Allow microphone and camera access to call')}
+  $('call').hidden=false;$('cam').hidden=$('share').hidden=!video;$('mic').textContent='Mute';$('cam').textContent='Camera off';
+  $('status').textContent='Waiting for others';tile('me',local,'You').muted=true;
+  const r=await req('call-join',{chat:id,video});
+  for(const p of r.peers||[]){const x=peer(p.id,p.name);if(!video)x.pc.addTransceiver('video',{direction:'recvonly'});await x.pc.setLocalDescription(await x.pc.createOffer());await send(p.id,p.name,x.pc.localDescription)}
+}
+let outbox=Promise.resolve();const send=(to,name,d)=>outbox=outbox.then(async()=>socket.emit('signal',{to,data:await seal(await pair(name),enc.encode(JSON.stringify(d)),'call|'+S.me)})).catch(console.error);
+function tile(id,stream,name){let v=$('v'+id);if(!v){v=el('video',{id:'v'+id,autoplay:true,playsInline:true,title:name});$('videos').append(v)}v.srcObject=stream;v.play().catch(()=>$('sound').hidden=false);return v}
+$('sound').onclick=()=>{document.querySelectorAll('video').forEach(v=>v.play());$('sound').hidden=true};
+function peer(id,name){
+  if(peers[id])return peers[id];
+  const pc=new RTCPeerConnection({iceServers:S.ice});
+  local.getTracks().forEach(t=>pc.addTrack(screen&&t.kind==='video'?screen.getVideoTracks()[0]:t,local));
+  pc.onicecandidate=e=>e.candidate&&send(id,name,{candidate:e.candidate});
+  pc.ontrack=e=>tile(id,e.streams[0],name);
+  pc.onconnectionstatechange=()=>$('status').textContent={connected:'Connected',failed:'Could not connect. The app needs a TURN server for this network.',disconnected:'Connection interrupted'}[pc.connectionState]||'Connecting';
+  return peers[id]={pc,early:[],queue:Promise.resolve()};
+}
+socket.on('signal',({from,name,data})=>{if(!local)return;const p=peer(from,name),pc=p.pc;
+  p.queue=p.queue.then(async()=>{data=JSON.parse(dec.decode(await unseal(await pair(name),data,'call|'+name)));if(data.candidate)return pc.remoteDescription?pc.addIceCandidate(data.candidate):p.early.push(data.candidate);
+    await pc.setRemoteDescription(data);for(const x of p.early.splice(0))await pc.addIceCandidate(x);if(data.type==='offer'){await pc.setLocalDescription(await pc.createAnswer());await send(from,name,pc.localDescription)}}).catch(console.error)});
+socket.on('peer-left',id=>{peers[id]?.pc.close();delete peers[id];$('v'+id)?.remove()});
+let ringing;
+socket.on('ring',({chat:id,from})=>{if(calling)return;ringing=id;$('ringtext').textContent=(S?nm(from):from)+' is calling';$('ring').hidden=false});
+const answer=video=>{$('ring').hidden=true;startCall(ringing,video)};
+$('joinv').onclick=()=>answer(true);$('joina').onclick=()=>answer(false);$('nojoin').onclick=()=>$('ring').hidden=true;
+socket.on('call-end',()=>endCall());
+function endCall(){
+  socket.connected&&socket.emit('call-leave');Object.values(peers).forEach(p=>p.pc.close());peers={};
+  [local,screen].forEach(s=>s?.getTracks().forEach(t=>t.stop()));local=screen=null;calling=false;$('videos').replaceChildren();$('call').hidden=true;
+}
+$('voice').onclick=()=>startCall(cur,false);$('video').onclick=()=>startCall(cur,true);$('end').onclick=endCall;
+const toggle=(btn,kind,a,b)=>$(btn).onclick=()=>local.getTracks().filter(t=>t.kind===kind).forEach(t=>{t.enabled=!t.enabled;$(btn).textContent=t.enabled?a:b});
+toggle('mic','audio','Mute','Unmute');toggle('cam','video','Camera off','Camera on');
+const useVideo=t=>Object.values(peers).forEach(p=>p.pc.getSenders().find(s=>s.track?.kind==='video')?.replaceTrack(t));
+$('share').onclick=async()=>{try{screen=await navigator.mediaDevices.getDisplayMedia({video:true})}catch{return alert('Screen sharing is not available')}
+  const t=screen.getVideoTracks()[0];useVideo(t);t.onended=()=>{screen=null;local&&useVideo(local.getVideoTracks()[0])}};
+</script>
